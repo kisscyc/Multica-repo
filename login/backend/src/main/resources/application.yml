@@ -1,0 +1,26 @@
+server:
+  shutdown: graceful
+  max-http-header-size: 16KB
+spring:
+  application:
+    name: login-backend
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+auth:
+  hmac-pepper: ${AUTH_HMAC_PEPPER}
+  captcha-ttl-seconds: 120
+  captcha-max-attempts: 5
+  account-failure-limit: 5
+  account-failure-window-seconds: 900
+  account-lock-seconds: 900
+  ip-login-limit-per-minute: 60
+  ip-failure-limit-per-minute: 20
+  session-ttl-seconds: 28800
+  bootstrap-user-id: ${AUTH_BOOTSTRAP_USER_ID:}
+  bootstrap-user-display-name: ${AUTH_BOOTSTRAP_USER_DISPLAY_NAME:}
+  bootstrap-password-hash: ${AUTH_BOOTSTRAP_PASSWORD_HASH:}
