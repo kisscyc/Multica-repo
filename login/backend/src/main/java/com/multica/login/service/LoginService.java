@@ -65,8 +65,21 @@ public class LoginService {
     private long elapsedMs(long started) { return (System.nanoTime() - started) / 1_000_000; }
     private String requestFingerprint(LoginRequest request, String ip, String userAgent) {
         String accountHash = crypto.hmac(request.getAccount().trim().toLowerCase(java.util.Locale.ROOT));
+        String captchaCodeHash = crypto.hmac(request.getCaptchaCode().toUpperCase(java.util.Locale.ROOT));
+        String passwordHash = crypto.hmac(request.getPassword());
         String agentHash = crypto.hmac(userAgent == null ? "" : userAgent);
-        return crypto.hmac(accountHash + "|" + request.getCaptchaId() + "|" + ip + "|" + agentHash);
+        String rememberMe = Boolean.TRUE.equals(request.getRememberMe()) ? "true" : "false";
+        return crypto.hmac(canonicalPayload(accountHash, request.getCaptchaId(), captchaCodeHash, passwordHash,
+                rememberMe, ip == null ? "" : ip, agentHash));
+    }
+    private String canonicalPayload(String accountHash, String captchaId, String captchaCodeHash, String passwordHash,
+                                    String rememberMe, String ip, String agentHash) {
+        return field("account", accountHash) + field("captchaId", captchaId) + field("captchaCode", captchaCodeHash)
+                + field("password", passwordHash) + field("rememberMe", rememberMe) + field("ip", ip)
+                + field("userAgent", agentHash);
+    }
+    private String field(String name, String value) {
+        return name + ':' + value.length() + ':' + value + '|';
     }
     public static final class LoginOutcome {
         private final LoginResponse response; private final String sessionToken;

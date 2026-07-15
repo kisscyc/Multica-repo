@@ -80,6 +80,34 @@ class LoginServiceTest {
     }
 
     @Test
+    void should_rejectReplay_when_PasswordDiffersForSameRequestIdAndCaptcha() {
+        Fixture fixture = new Fixture(true);
+        CaptchaResponse captcha = fixture.captchas.create("A7K9");
+        LoginRequest original = request(captcha.getCaptchaId(), "A7K9", "password123", "req-password-replay");
+        LoginRequest alteredPassword = request(captcha.getCaptchaId(), "A7K9", "incorrect123", "req-password-replay");
+
+        fixture.service.login(original, "127.0.0.1", "agent-a", "trace-password-replay");
+        ApiException error = assertThrows(ApiException.class,
+                () -> fixture.service.login(alteredPassword, "127.0.0.1", "agent-a", "trace-password-replay"));
+
+        assertEquals(ErrorCode.VALIDATION_ERROR, error.getCode());
+    }
+
+    @Test
+    void should_rejectReplay_when_CaptchaCodeDiffersForSameRequestIdAndCaptcha() {
+        Fixture fixture = new Fixture(true);
+        CaptchaResponse captcha = fixture.captchas.create("A7K9");
+        LoginRequest original = request(captcha.getCaptchaId(), "A7K9", "password123", "req-captcha-replay");
+        LoginRequest alteredCaptchaCode = request(captcha.getCaptchaId(), "B8L2", "password123", "req-captcha-replay");
+
+        fixture.service.login(original, "127.0.0.1", "agent-a", "trace-captcha-replay");
+        ApiException error = assertThrows(ApiException.class,
+                () -> fixture.service.login(alteredCaptchaCode, "127.0.0.1", "agent-a", "trace-captcha-replay"));
+
+        assertEquals(ErrorCode.VALIDATION_ERROR, error.getCode());
+    }
+
+    @Test
     void should_treatMissingRememberMeAsFalse_when_RequestIsOtherwiseValid() {
         Fixture fixture = new Fixture(true);
         CaptchaResponse captcha = fixture.captchas.create("A7K9");
