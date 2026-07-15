@@ -1,7 +1,6 @@
 package com.multica.login.api;
 
 import javax.validation.constraints.NotBlank;
-import javax.validation.constraints.NotNull;
 import javax.validation.constraints.Size;
 
 public class LoginRequest {
@@ -9,7 +8,7 @@ public class LoginRequest {
     @NotBlank @Size(min = 8, max = 128) private String password;
     @NotBlank @Size(min = 8, max = 128) private String captchaId;
     @NotBlank @Size(min = 4, max = 6) private String captchaCode;
-    @NotNull private Boolean rememberMe;
+    private Boolean rememberMe;
     @NotBlank @Size(min = 8, max = 128) private String requestId;
     public String getAccount() { return account; }
     public void setAccount(String value) { account = value; }

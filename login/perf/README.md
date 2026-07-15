@@ -1,6 +1,8 @@
 # 登录压测说明
 
-`k6/login-smoke.js` 是 KIS-10 定义的压测入口。它不包含任何真实账号、密码、验证码或生产地址；完整登录流量必须在压测环境通过数据工厂提前准备独立账号和可消费的验证码挑战，禁止对生产用户中心执行。
+`k6/login-smoke.js` 是 KIS-10 定义的压测入口。它不包含任何真实账号、密码、验证码或生产地址；禁止对生产用户中心执行。
+
+脚本会调用创建验证码和登录接口，覆盖真实 `endpoint:login` 指标。被测服务必须以隔离的 `perf` profile 启动，并为该环境的测试用户配置确定性验证码；应用会拒绝在非 `perf` profile 下配置该验证码。
 
 ## 验收流量模型
 
@@ -17,7 +19,14 @@
 ## 执行
 
 ```bash
-k6 run -e BASE_URL=https://login-loadtest.example login/perf/k6/login-smoke.js
+SPRING_PROFILES_ACTIVE=perf AUTH_PERF_CAPTCHA_CODE=K6A7 mvn -f login/backend/pom.xml spring-boot:run
+
+k6 run \
+  -e BASE_URL=https://login-loadtest.example \
+  -e LOGIN_ACCOUNT=perf-user \
+  -e LOGIN_PASSWORD=perf-password \
+  -e CAPTCHA_CODE=K6A7 \
+  login/perf/k6/login-smoke.js
 ```
 
-本次未执行 k6：当前运行环境未安装 `k6`，且没有可用于压力环境的 Redis、MySQL、用户中心和隔离账号/验证码数据。Maven 单元测试和 MockMvc 集成测试已通过；压测应在满足上述依赖后执行并附上结果。
+本次未执行 k6：当前运行环境未安装 `k6`，且没有可用于压力环境的 Redis、MySQL、用户中心和隔离账号。Maven 单元测试和 MockMvc 集成测试已通过；压测应在满足上述依赖后执行并附上结果。

@@ -50,6 +50,46 @@ class LoginServiceTest {
     }
 
     @Test
+    void should_returnGenericCredentialError_when_UnknownAccountMatchesDummyPassword() {
+        Fixture fixture = new Fixture(true);
+        CaptchaResponse captcha = fixture.captchas.create("A7K9");
+        LoginRequest request = request(captcha.getCaptchaId(), "A7K9", "password", "req-unknown");
+        request.setAccount("unknown01");
+
+        ApiException error = assertThrows(ApiException.class,
+                () -> fixture.service.login(request, "127.0.0.1", "trace-unknown"));
+
+        assertEquals(ErrorCode.AUTH_INVALID_CREDENTIALS, error.getCode());
+    }
+
+    @Test
+    void should_replayOnlyForSameRequestFingerprint_when_RequestIdIsReused() {
+        Fixture fixture = new Fixture(true);
+        CaptchaResponse firstCaptcha = fixture.captchas.create("A7K9");
+        LoginRequest first = request(firstCaptcha.getCaptchaId(), "A7K9", "password123", "req-replay");
+
+        LoginService.LoginOutcome original = fixture.service.login(first, "127.0.0.1", "agent-a", "trace-replay");
+        LoginService.LoginOutcome replay = fixture.service.login(first, "127.0.0.1", "agent-a", "trace-replay");
+        CaptchaResponse otherCaptcha = fixture.captchas.create("A7K9");
+        LoginRequest mismatched = request(otherCaptcha.getCaptchaId(), "A7K9", "password123", "req-replay");
+        ApiException mismatch = assertThrows(ApiException.class,
+                () -> fixture.service.login(mismatched, "127.0.0.1", "agent-a", "trace-replay"));
+
+        assertEquals(original.getSessionToken(), replay.getSessionToken());
+        assertEquals(ErrorCode.VALIDATION_ERROR, mismatch.getCode());
+    }
+
+    @Test
+    void should_treatMissingRememberMeAsFalse_when_RequestIsOtherwiseValid() {
+        Fixture fixture = new Fixture(true);
+        CaptchaResponse captcha = fixture.captchas.create("A7K9");
+        LoginRequest request = request(captcha.getCaptchaId(), "A7K9", "password123", "req-no-remember");
+        request.setRememberMe(null);
+
+        assertEquals("cookie", fixture.service.login(request, "127.0.0.1", "trace-no-remember").getResponse().getCredentialType());
+    }
+
+    @Test
     void should_lockAccount_when_FailureThresholdReached() {
         Fixture fixture = new Fixture(true);
         ApiException lastError = null;
@@ -81,7 +121,7 @@ class LoginServiceTest {
             UserDirectory users = account -> Optional.of(new UserDirectory.UserAccount("operator01", "Operator",
                     encoder.encode("password123"), enabled));
             this.service = new LoginService(captchas, guard, users, new SessionService(crypto, properties),
-                    new IdempotencyService(), new AuditService(crypto, new SimpleMeterRegistry()), properties);
+                    new IdempotencyService(), new AuditService(crypto, new SimpleMeterRegistry()), properties, crypto);
         }
     }
 }

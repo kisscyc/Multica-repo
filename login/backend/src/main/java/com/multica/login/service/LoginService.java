@@ -20,15 +20,19 @@ public class LoginService {
     private final IdempotencyService idempotency;
     private final AuditService audit;
     private final AuthProperties properties;
+    private final CryptoService crypto;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     public LoginService(CaptchaService captchas, LoginAttemptGuard guard, UserDirectory users, SessionService sessions,
-                        IdempotencyService idempotency, AuditService audit, AuthProperties properties) {
+                        IdempotencyService idempotency, AuditService audit, AuthProperties properties, CryptoService crypto) {
         this.captchas = captchas; this.guard = guard; this.users = users; this.sessions = sessions;
-        this.idempotency = idempotency; this.audit = audit; this.properties = properties;
+        this.idempotency = idempotency; this.audit = audit; this.properties = properties; this.crypto = crypto;
+    }
+    public LoginOutcome login(LoginRequest request, String ip, String userAgent, String traceId) {
+        if (Boolean.TRUE.equals(request.getRememberMe())) { throw new ApiException(ErrorCode.VALIDATION_ERROR); }
+        return idempotency.execute(request.getRequestId(), requestFingerprint(request, ip, userAgent), () -> authenticate(request, ip, traceId));
     }
     public LoginOutcome login(LoginRequest request, String ip, String traceId) {
-        if (Boolean.TRUE.equals(request.getRememberMe())) { throw new ApiException(ErrorCode.VALIDATION_ERROR); }
-        return idempotency.execute(request.getRequestId(), () -> authenticate(request, ip, traceId));
+        return login(request, ip, "", traceId);
     }
     private LoginOutcome authenticate(LoginRequest request, String ip, String traceId) {
         long started = System.nanoTime();
@@ -39,7 +43,8 @@ public class LoginService {
             if (captchaError != null) { throw new ApiException(captchaError); }
             Optional<UserDirectory.UserAccount> user = users.findByAccount(account);
             String passwordHash = user.map(UserDirectory.UserAccount::getPasswordHash).orElse(DUMMY_PASSWORD_HASH);
-            if (!passwordEncoder.matches(request.getPassword(), passwordHash)) {
+            boolean passwordMatches = passwordEncoder.matches(request.getPassword(), passwordHash);
+            if (user.isEmpty() || !passwordMatches) {
                 boolean locked = guard.recordCredentialFailure(account, ip);
                 throw new ApiException(locked ? ErrorCode.AUTH_ACCOUNT_LOCKED : ErrorCode.AUTH_INVALID_CREDENTIALS,
                         locked ? (long) properties.getAccountLockSeconds() : null);
@@ -58,6 +63,11 @@ public class LoginService {
         }
     }
     private long elapsedMs(long started) { return (System.nanoTime() - started) / 1_000_000; }
+    private String requestFingerprint(LoginRequest request, String ip, String userAgent) {
+        String accountHash = crypto.hmac(request.getAccount().trim().toLowerCase(java.util.Locale.ROOT));
+        String agentHash = crypto.hmac(userAgent == null ? "" : userAgent);
+        return crypto.hmac(accountHash + "|" + request.getCaptchaId() + "|" + ip + "|" + agentHash);
+    }
     public static final class LoginOutcome {
         private final LoginResponse response; private final String sessionToken;
         private LoginOutcome(LoginResponse response, String sessionToken) { this.response = response; this.sessionToken = sessionToken; }

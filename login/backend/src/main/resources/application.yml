@@ -20,7 +20,13 @@ auth:
   account-lock-seconds: 900
   ip-login-limit-per-minute: 60
   ip-failure-limit-per-minute: 20
+  captcha-request-limit-per-minute: 30
   session-ttl-seconds: 28800
+  # Forwarded source addresses are ignored unless the direct TCP peer matches one of these CIDRs.
+  trusted-source-ip-header: X-Forwarded-For
+  trusted-proxy-cidrs: ${AUTH_TRUSTED_PROXY_CIDRS:}
+  # Only set in the isolated perf profile; never set this in a production deployment.
+  perf-captcha-code: ${AUTH_PERF_CAPTCHA_CODE:}
   bootstrap-user-id: ${AUTH_BOOTSTRAP_USER_ID:}
   bootstrap-user-display-name: ${AUTH_BOOTSTRAP_USER_DISPLAY_NAME:}
   bootstrap-password-hash: ${AUTH_BOOTSTRAP_PASSWORD_HASH:}

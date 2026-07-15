@@ -20,10 +20,29 @@ export const options = {
 };
 
 const baseUrl = __ENV.BASE_URL || 'http://localhost:8080';
+const account = __ENV.LOGIN_ACCOUNT || 'perf-user';
+const password = __ENV.LOGIN_PASSWORD || 'perf-password';
+const captchaCode = __ENV.CAPTCHA_CODE;
+
+if (!captchaCode) {
+  throw new Error('CAPTCHA_CODE is required. Use an isolated perf profile with AUTH_PERF_CAPTCHA_CODE set to the same value.');
+}
 
 export default function () {
   const captcha = http.post(`${baseUrl}/api/v1/auth/captchas`, '{}', { tags: { endpoint: 'captcha' } });
   check(captcha, { 'captcha created': (r) => r.status === 200 });
-  // A production run injects isolated account/captcha fixtures; never generate real credentials here.
+  const captchaId = captcha.json('data.captchaId');
+  const login = http.post(`${baseUrl}/api/v1/auth/login`, JSON.stringify({
+    account,
+    password,
+    captchaId,
+    captchaCode,
+    rememberMe: false,
+    requestId: `${__VU}-${__ITER}-${Date.now()}`,
+  }), {
+    headers: { 'Content-Type': 'application/json' },
+    tags: { endpoint: 'login', kind: 'system' },
+  });
+  check(login, { 'login completed': (r) => r.status === 200 || r.status === 401 || r.status === 429 });
   sleep(3 + Math.random() * 2);
 }

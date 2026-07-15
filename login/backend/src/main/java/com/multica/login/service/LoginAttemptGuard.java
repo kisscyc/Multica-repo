@@ -19,6 +19,7 @@ public class LoginAttemptGuard {
     private final ConcurrentHashMap<String, Deque<Instant>> ipRequests = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Deque<Instant>> accountFailures = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Deque<Instant>> ipFailures = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Deque<Instant>> captchaRequests = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Instant> accountLocks = new ConcurrentHashMap<>();
     @Autowired
     public LoginAttemptGuard(AuthProperties properties, CryptoService crypto) { this(properties, crypto, Clock.systemUTC()); }
@@ -32,6 +33,9 @@ public class LoginAttemptGuard {
         }
         if (lockedUntil != null) { accountLocks.remove(accountKey, lockedUntil); }
         checkWindow(ipRequests, ipKey, 60, properties.getIpLoginLimitPerMinute(), ErrorCode.RATE_LIMITED);
+    }
+    public void verifyCaptchaRequestAllowed(String ip) {
+        checkWindow(captchaRequests, crypto.hmac(ip), 60, properties.getCaptchaRequestLimitPerMinute(), ErrorCode.RATE_LIMITED);
     }
     public boolean recordCredentialFailure(String account, String ip) {
         String accountKey = crypto.hmac(account.trim().toLowerCase());

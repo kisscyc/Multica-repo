@@ -2,6 +2,8 @@ package com.multica.login.api;
 
 import com.multica.login.config.AuthProperties;
 import com.multica.login.service.CaptchaService;
+import com.multica.login.service.ClientIpResolver;
+import com.multica.login.service.LoginAttemptGuard;
 import com.multica.login.service.LoginService;
 import com.multica.login.service.SessionService;
 import javax.servlet.http.HttpServletRequest;
@@ -23,22 +25,31 @@ public class AuthController {
     private final LoginService loginService;
     private final SessionService sessions;
     private final AuthProperties properties;
-    public AuthController(CaptchaService captchas, LoginService loginService, SessionService sessions, AuthProperties properties) {
+    private final LoginAttemptGuard attemptGuard;
+    private final ClientIpResolver clientIpResolver;
+    public AuthController(CaptchaService captchas, LoginService loginService, SessionService sessions, AuthProperties properties,
+                          LoginAttemptGuard attemptGuard, ClientIpResolver clientIpResolver) {
         this.captchas = captchas; this.loginService = loginService; this.sessions = sessions; this.properties = properties;
+        this.attemptGuard = attemptGuard; this.clientIpResolver = clientIpResolver;
     }
     @PostMapping("/captchas")
     public ApiEnvelope<CaptchaResponse> createCaptcha(HttpServletRequest request) {
-        String requestId = requestId(request); return ApiEnvelope.ok(requestId, captchas.create());
+        String requestId = requestId(request);
+        attemptGuard.verifyCaptchaRequestAllowed(clientIpResolver.resolve(request));
+        return ApiEnvelope.ok(requestId, captchas.create());
     }
     @PostMapping("/captchas/{captchaId}/refresh")
     public ApiEnvelope<CaptchaResponse> refreshCaptcha(@PathVariable String captchaId, HttpServletRequest request) {
-        String requestId = requestId(request); return ApiEnvelope.ok(requestId, captchas.refresh(captchaId));
+        String requestId = requestId(request);
+        attemptGuard.verifyCaptchaRequestAllowed(clientIpResolver.resolve(request));
+        return ApiEnvelope.ok(requestId, captchas.refresh(captchaId));
     }
     @PostMapping("/login")
     public ResponseEntity<ApiEnvelope<LoginResponse>> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
         request.setAttribute("requestId", body.getRequestId());
         String traceId = request.getHeader("X-Trace-Id");
-        LoginService.LoginOutcome outcome = loginService.login(body, request.getRemoteAddr(),
+        String clientIp = clientIpResolver.resolve(request);
+        LoginService.LoginOutcome outcome = loginService.login(body, clientIp, request.getHeader("User-Agent"),
                 traceId == null || traceId.isBlank() ? body.getRequestId() : traceId);
         ResponseCookie cookie = ResponseCookie.from("sid", outcome.getSessionToken()).httpOnly(true).secure(true)
                 .sameSite("Lax").path("/").maxAge(properties.getSessionTtlSeconds()).build();

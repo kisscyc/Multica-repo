@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
+import java.security.SecureRandom;
 import javax.imageio.ImageIO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 public class CaptchaService {
     private static final char[] CAPTCHA_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ".toCharArray();
     private final ConcurrentHashMap<String, Challenge> challenges = new ConcurrentHashMap<>();
+    private final SecureRandom random = new SecureRandom();
     private final AuthProperties properties;
     private final CryptoService crypto;
     private final Clock clock;
@@ -31,8 +32,9 @@ public class CaptchaService {
     CaptchaService(AuthProperties properties, CryptoService crypto, Clock clock) {
         this.properties = properties; this.crypto = crypto; this.clock = clock;
     }
-    public CaptchaResponse create() { return create(nextCode()); }
+    public CaptchaResponse create() { return create(perfCodeOrRandomCode()); }
     CaptchaResponse create(String code) {
+        purgeExpiredChallenges();
         String id = "cpt_" + UUID.randomUUID().toString().replace("-", "");
         Instant expiresAt = clock.instant().plusSeconds(properties.getCaptchaTtlSeconds());
         challenges.put(id, new Challenge(crypto.hmacBytes(code.toUpperCase()), expiresAt));
@@ -56,8 +58,16 @@ public class CaptchaService {
     }
     private String nextCode() {
         StringBuilder code = new StringBuilder(4);
-        for (int i = 0; i < 4; i++) { code.append(CAPTCHA_ALPHABET[ThreadLocalRandom.current().nextInt(CAPTCHA_ALPHABET.length)]); }
+        for (int i = 0; i < 4; i++) { code.append(CAPTCHA_ALPHABET[random.nextInt(CAPTCHA_ALPHABET.length)]); }
         return code.toString();
+    }
+    private String perfCodeOrRandomCode() {
+        String fixed = properties.getPerfCaptchaCode();
+        return fixed == null || fixed.isBlank() ? nextCode() : fixed;
+    }
+    private void purgeExpiredChallenges() {
+        Instant now = clock.instant();
+        challenges.entrySet().removeIf(entry -> !entry.getValue().expiresAt.isAfter(now));
     }
     private String renderPng(String code) {
         try {
